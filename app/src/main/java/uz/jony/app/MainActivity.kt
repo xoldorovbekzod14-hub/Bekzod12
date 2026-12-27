@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.text.InputType
 import android.telephony.SmsManager
 import android.view.Gravity
 import android.widget.Button
@@ -17,6 +18,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.Locale
+import kotlin.concurrent.thread
 
 private const val SPEECH = 1
 private const val PERMISSIONS = 2
@@ -55,6 +57,10 @@ class MainActivity : Activity() {
             addView(speak)
             addView(input)
             addView(run)
+            addView(Button(this@MainActivity).apply {
+                text = "AI kaliti"
+                setOnClickListener { askKey() }
+            })
         })
 
         tts = TextToSpeech(this) { result ->
@@ -103,8 +109,46 @@ class MainActivity : Activity() {
         data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { execute(it) }
     }
 
+    private fun prefs() = getSharedPreferences("jony", MODE_PRIVATE)
+
+    private fun askKey() {
+        val field = EditText(this).apply {
+            hint = "Gemini API kaliti"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("AI kaliti")
+            .setView(field)
+            .setPositiveButton("Saqlash") { _, _ ->
+                prefs().edit().putString("key", field.text.toString().trim()).apply()
+                say("Kalit saqlandi")
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
     private fun execute(text: String) {
-        when (val command = parse(text)) {
+        if (text.isBlank()) return
+        val local = parse(text)
+        val key = prefs().getString("key", "").orEmpty()
+        if (local != Command.Unknown || key.isEmpty()) {
+            perform(local, text)
+            return
+        }
+        status.text = "O'ylayapman..."
+        thread {
+            val command = try {
+                askAi(key, text)
+            } catch (e: Exception) {
+                Command.Answer("AI bilan bog'lanib bo'lmadi. Internetni tekshiring.")
+            }
+            runOnUiThread { if (!isFinishing && !isDestroyed) perform(command, text) }
+        }
+    }
+
+    private fun perform(command: Command, text: String) {
+        when (command) {
+            is Command.Answer -> say(command.text)
             is Command.Call -> withNumber(command.who) { name, number -> confirmCall(name, number) }
             is Command.Sms -> withNumber(command.who) { name, number -> confirmSms(name, number, command.text) }
             is Command.Open -> open(command.app)

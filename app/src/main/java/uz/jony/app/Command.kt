@@ -5,6 +5,7 @@ sealed class Command {
     data class Sms(val who: String, val text: String) : Command()
     data class Open(val app: String) : Command()
     data class YoutubeSearch(val query: String) : Command()
+    data class Answer(val text: String) : Command()
     object Unknown : Command()
 }
 
